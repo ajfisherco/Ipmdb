@@ -16,7 +16,7 @@ for name in ['index.html', '_ipmdb-home-r02/home.css', '_ipmdb-home-r02/clock.js
         if response.url != url or response.read() != path.read_bytes():
             sys.exit(f'Public content differs: {name}. Stop and inspect.')
     print('Matched', name)
-for route in ['login','lock','discover','ledger']:
+for route in ['login','lock','discover','ledger','nodes','edge','copo','community-governance','sandola','dad','dads']:
     path = root / route
     if path.exists() or path.is_symlink():
         sys.exit(f'Existing path: {route}. Inspect before any overlay.')

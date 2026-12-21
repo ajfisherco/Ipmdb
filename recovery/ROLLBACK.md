@@ -24,3 +24,7 @@ Stop requests and preserve the current database, new records and sealing key tog
 ## Production hold
 
 No production build is included. Confirm IPMdb.ai's hosting mapping separately and compare its index and _ipmdb-home-r02 assets. A matching asset directory alone cannot establish the active document root. Review the original workspace, production authentication, ownership mapping and policies separately. Never point this staging build at production.
+
+## Node pages and Dollar a Day
+
+Before installing, also check nodes/, edge/, copo/, community-governance/, sandola/, dad/ and dads/ for collisions or rewrites. Stop if any already exist. If upgrading the prior PR95 build, back up its workspace.php and other overlay files too and skip the existing records.sql import. The /nodes/ directory links the project areas. Verify each page, the DADS redirect to /dad/society.html and the DAD public record at /dad/ledger.html. Contributions and membership submissions are disabled in this preview. On rollback move only newly added directories outside the site and restore any backed-up prior overlay in full.

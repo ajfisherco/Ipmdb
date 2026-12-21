@@ -61,6 +61,7 @@ function findIdeas(PDO $db, string $owner, string $view, string $query, string $
 function showWorkspace(string $view, string $csrf, ?array $results, string $search): void {
 ?>
 <nav class="journey" aria-label="Workspace">
+<a href="/nodes/">NODES</a>
 <?php foreach ([''=>'DOER + MI','lock'=>'LOCK','discover'=>'DISCOVER','ledger'=>'LEDGER'] as $path=>$label): ?>
 <a href="/doer/?view=<?= $path ?>" <?= $view===$path?'aria-current="page"':'' ?>><?= $label ?></a>
 <?php endforeach ?>

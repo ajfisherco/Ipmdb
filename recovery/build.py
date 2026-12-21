@@ -1,4 +1,5 @@
 """Build from the reviewed local source, keeping the reference out of public Git."""
+from landings import render
 import hashlib
 import sys
 from pathlib import Path
@@ -106,3 +107,5 @@ with ZipFile('IPMdb-PR95-staging.zip', 'w', ZIP_DEFLATED) as archive:
     archive.write(root / 'login/workspace.css', 'overlay/doer/workspace.css')
     for name in ('ROLLBACK.md', 'records.sql'):
         archive.write(here / name, name)
+    for name, content in render().items():
+        archive.writestr('overlay/'+name, content)

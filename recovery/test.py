@@ -1,4 +1,6 @@
 """Exercise the built overlay using a disposable local MariaDB socket and PHP CLI."""
+from landings import render
+from urllib.parse import urljoin
 import http.client, os, re, secrets, socket, subprocess, tempfile, time
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -80,9 +82,19 @@ with tempfile.TemporaryDirectory() as tmp:
     key = secrets.token_hex(32)
     with ZipFile('IPMdb-PR95-staging.zip') as archive:
         assert archive.testzip() is None
-        assert set(archive.namelist()) == {'ROLLBACK.md','records.sql','overlay/doer/workspace.php',
+        assert set(archive.namelist()) == {"overlay/"+p for p in render()} | {'ROLLBACK.md','records.sql','overlay/doer/workspace.php',
             'overlay/doer/workspace.css',*('overlay/'+r+'/index.php' for r in ('login','lock','discover','ledger','doer'))}
         archive.extractall(base)
+    for page in site.rglob('*.html'):
+        content = page.read_text()
+        assert '<title>' in content and 'square.link' not in content and '<form' not in content
+        for link in re.findall(r'(?:href|src)="([^"]+)"', content):
+            if link.startswith(('https://','#')) or link == '/':
+                continue
+            dest = site / urljoin('/'+str(page.relative_to(site)),link).lstrip('/')
+            assert dest.is_file() or any((dest/i).is_file() for i in ('index.php','index.html')), (page,link)
+    for route in ['edge','copo','community-governance','sandola','dad','dads','nodes']:
+        assert (site/route/'index.html').is_file()
     for file in site.rglob('*.php'):
         subprocess.run([php,'-l',file],check=True)
     router = base/'router.php'
