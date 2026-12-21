@@ -1,74 +1,166 @@
-"""Run with python3 recovery/test.py after building the ZIP."""
-import http.cookiejar, json, os, re, secrets, socket, sqlite3, subprocess, tempfile, time
+"""Exercise the built overlay using a disposable local MariaDB socket and PHP CLI."""
+import http.client, os, re, secrets, socket, subprocess, tempfile, time
+from http.cookies import SimpleCookie
 from pathlib import Path
-from urllib.request import build_opener, HTTPCookieProcessor
-from urllib.error import HTTPError
 from urllib.parse import urlencode
 from zipfile import ZipFile
 
 php = os.getenv('PHP', 'php')
+sock = os.environ['TEST_MYSQL_SOCKET']
+name = 'pr95_' + secrets.token_hex(6)
+password = secrets.token_hex(16)
+host = 'ipmdb.ajfisherco.com'
+
+
+def sql(statement):
+    subprocess.run(['mariadb','--no-defaults','--socket='+sock],input=statement,text=True,check=True)
+
+
+def request(client, path, data=None, status=200, origin='https://'+host):
+    for attempt in range(4):
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        headers = {'Host':host, 'Origin':origin, 'Content-Type':'application/x-www-form-urlencoded'}
+        if path.startswith('/doer/'):
+            headers['Cookie'] = '; '.join(k+'='+v for k,v in client.items())
+        conn.request('GET' if data is None else 'POST',path,None if data is None else urlencode(data),headers)
+        response = conn.getresponse()
+        body = response.read().decode()
+        conn.close()
+        for key,value in response.getheaders():
+            if key.lower() == 'set-cookie':
+                for item in SimpleCookie(value).values():
+                    assert item['path']=='/doer/' and item['secure'] and item['httponly']
+                    assert item['samesite'].lower()=='strict' and not item['domain']
+                    client[item.key] = item.value
+        if response.status==303:
+            path = response.getheader('Location')
+            assert path.startswith('/doer/')
+            data = None
+            continue
+        assert response.status==status,(response.status,path,re.findall('role="alert">(.*?)<',body))
+        return body
+    raise AssertionError('Redirect loop')
+
+
+def token(html):
+    return re.search('name="csrf" value="(.*?)"',html)[1]
+
+
+def submit(client,path,action,status=200,**fields):
+    csrf = token(request(client,path))
+    return request(client,path,dict(action=action,csrf=csrf,**fields),status)
+
+
+def account(user, action='signup'):
+    c = {}
+    path = '/doer/?view=lock&mode=signup' if action == 'signup' else '/doer/'
+    body = submit(c,path,action,email=user+'@example.test',name=user,
+                  password=password,confirm=password,remember='1',accept='1',policy='STAGE-R03')
+    assert 'WELCOME' in body and 'Lock idea' in request(c,'/lock/')
+    return c
+
+
+def start():
+    server = subprocess.Popen([php,'-d','pdo_mysql.default_socket='+sock,'-S','127.0.0.1:'+str(port),
+                               '-t',site,router],env=dict(os.environ,IPMDB_STAGE_DB=name,
+                               IPMDB_STAGE_USER=name,IPMDB_STAGE_RECORD_KEY=key,
+                               OPENROUTER_API_KEY='sk-or-'+'x'*24))
+    time.sleep(.4)
+    return server
+
+
 with tempfile.TemporaryDirectory() as tmp:
-    private = Path(tmp)
-    site = private / 'site'
-    with ZipFile('ipmdb-local-test-only.zip') as archive:
+    base = Path(tmp)
+    site = base/'overlay'
+    private = base/'ipmdb-stage-private'
+    private.mkdir(mode=0o700)
+    config = private/'config.php'
+    config.write_text("<?php return ['password'=>'"+password+"'];")
+    config.chmod(0o600)
+    key = secrets.token_hex(32)
+    with ZipFile('IPMdb-PR95-staging.zip') as archive:
         assert archive.testzip() is None
-        archive.extractall(site)
-    for path in site.rglob('*.php'):
-        subprocess.run([php, '-l', path], check=True)
-    (private/'seal.key').write_bytes(secrets.token_bytes(32))
-    accounts = {name+'@example.test': subprocess.check_output(
-        [php,'-r','echo password_hash($argv[1],PASSWORD_DEFAULT);',name],text=True)
-        for name in ('alice','bob')}
-    (private/'accounts.json').write_text(json.dumps(accounts))
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1',0))
-        host = '127.0.0.1:%d' % sock.getsockname()[1]
-    def start():
-        server = subprocess.Popen([php,'-d','session.save_path='+tmp,'-S',host,'-t',site],
-                                  env=dict(os.environ,IPMDB_PRIVATE=tmp))
-        time.sleep(.4)
-        return server
-    def browser():
-        return build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
-    def page(client, path, **fields):
-        data = urlencode(fields).encode() if fields else None
-        return client.open('http://'+host+'/'+path,data,timeout=5).read().decode()
-    def token(html):
-        return re.search('name="csrf_token" value="(.*?)"',html)[1]
-    def login(name):
-        client = browser()
-        form = page(client,'login/')
-        result = page(client,'login/',email=name+'@example.test',password=name,csrf_token=token(form))
-        assert 'Lock idea' in result
-        return client
+        assert set(archive.namelist()) == {'ROLLBACK.md','records.sql','overlay/doer/workspace.php',
+            'overlay/doer/workspace.css',*('overlay/'+r+'/index.php' for r in ('login','lock','discover','ledger','doer'))}
+        archive.extractall(base)
+    for file in site.rglob('*.php'):
+        subprocess.run([php,'-l',file],check=True)
+    router = base/'router.php'
+    router.write_text("""<?php
+    $_SERVER['HTTPS']='on';
+    stream_wrapper_unregister('https');
+    class MockMI {
+        public $context;
+        private $data = '{"choices":[{"message":{"content":"Mock MI result"}}]}';
+        function stream_open($path,$mode,$options,&$opened) {
+            $payload=json_decode(stream_context_get_options($this->context)['http']['content'],true);
+            return $path==='https://openrouter.ai/api/v1/chat/completions'
+                && $payload['messages'][1]===['role'=>'user','content'=>'fictional prompt'];
+        }
+        function stream_read($count){$s=$this->data;$this->data='';return $s;}
+        function stream_eof(){return $this->data==='';}
+        function stream_stat(){return [];}
+    }
+    stream_wrapper_register('https','MockMI');
+    $http_response_header=['HTTP/1.1 200 OK'];
+    require $_SERVER['DOCUMENT_ROOT'].parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH).'index.php';
+    """)
+    with socket.socket() as s:
+        s.bind(('127.0.0.1',0))
+        port = s.getsockname()[1]
+    sql(f"""CREATE DATABASE {name} CHARACTER SET utf8mb4;
+    CREATE USER '{name}'@'localhost' IDENTIFIED BY '{password}';
+    GRANT SELECT,INSERT,UPDATE,DELETE ON {name}.* TO '{name}'@'localhost';
+    USE {name};
+    CREATE TABLE doer(doer_id CHAR(26) PRIMARY KEY,display_name VARCHAR(160),email VARCHAR(254) UNIQUE,
+      password_hash VARCHAR(255),created_utc DATETIME(6),policy_version VARCHAR(30),status VARCHAR(16) DEFAULT 'active');
+    CREATE TABLE doer_rate(bucket_key CHAR(64),window_id INT,attempts INT,PRIMARY KEY(bucket_key,window_id));
+    CREATE TABLE doer_remember(token_hash CHAR(64) PRIMARY KEY,doer_id CHAR(26),expires_utc DATETIME);
+    """+(base/'records.sql').read_text())
     server = start()
     try:
-        for route in ['lock','discover','ledger']:
-            assert 'Sign in to LOCK' in page(browser(),route+'/')
-        a,b = login('alice'),login('bob')
-        try:
-            page(a,'lock/',title='invalid',idea='invalid')
-            raise AssertionError('Missing CSRF accepted')
-        except HTTPError as e:
-            assert e.code == 403
-        saved = page(a,'lock/',title='Fjord',idea='<script>blue</script>',csrf_token=token(page(a,'lock/')))
-        rid = re.search('ledger/\\?q=([a-f0-9]{32})',saved)[1]
-        assert '&lt;script&gt;blue' in page(a,'discover/?q=blue')
-        assert 'Verified' in page(a,'ledger/?q='+rid)
-        for path in ['discover/?q=blue','discover/?q='+rid,'ledger/?q='+rid,'ledger/']:
-            assert 'No matching records' in page(b,path)
-        page(a,'lock/',logout='1',csrf_token=token(saved))
-        assert 'Sign in to LOCK' in page(a,'discover/')
+        for path in ['/login/','/lock/','/discover/','/ledger/']:
+            assert 'SIGN IN' in request({},path)
+        assert 'CREATE ACCOUNT' in request({},'/doer/?mode=signup')
+        a,b = account('alice'),account('bob')
+        assert 'Session expired' in request(a,'/doer/?view=lock',{'action':'lock'},400)
+        assert 'origin rejected' in request(a,'/doer/',{'action':'mi'},400,'https://other.test')
+        saved = submit(a,'/doer/?view=lock','lock',title='Fjord',idea='<script>blue</script>')
+        rid = re.search('view=ledger&amp;id=([a-f0-9]{32})',saved)[1]
+        assert '&lt;script&gt;blue' in submit(a,'/doer/?view=discover','search',q='blue')
+        assert 'Verified' in submit(a,'/doer/?view=ledger','search',q=rid)
+        for view in ('discover','ledger'):
+            assert 'No matching records' in request(b,'/doer/?view='+view+'&id='+rid)
+            assert 'No matching records' in submit(b,'/doer/?view='+view,'search',q='blue')
+        assert 'Mock MI result' in submit(a,'/doer/','mi',mi_prompt='fictional prompt')
+        assert 'Mock MI result' not in request(b,'/doer/')
         server.terminate()
         server.wait()
         server = start()
-        a = login('alice')
-        assert 'Fjord' in page(a,'discover/?q='+rid)
-        with sqlite3.connect(private/'journey.sqlite') as db:
-            db.execute("UPDATE records SET idea='changed'")
-        for route in ['ledger','discover']:
-            assert 'Integrity check failed' in page(a,route+'/?q='+rid)
-        print('Journey, isolation, persistence, CSRF and tamper checks passed')
+        old = a['IPMDB_STAGE_R03_REM']
+        a = {'IPMDB_STAGE_R03_REM':old}
+        assert 'Fjord' in request(a,'/discover/')
+        assert old != a['IPMDB_STAGE_R03_REM']
+        assert 'SIGN IN' in request({'IPMDB_STAGE_R03_REM':old},'/lock/')
+        assert 'SIGN IN' in submit(a,'/doer/','logout')
+        assert 'SIGN IN' in request(a,'/discover/')
+        a = account('alice','signin')
+        assert 'Fjord' in request(a,'/discover/')
+        sql(f"UPDATE {name}.pr95_records SET owner=(SELECT doer_id FROM {name}.doer WHERE display_name='bob');")
+        assert 'Integrity check failed' in request(b,'/ledger/')
+        assert 'Fjord' not in request(b,'/discover/')
+        sql(f"UPDATE {name}.pr95_records SET owner=(SELECT doer_id FROM {name}.doer WHERE display_name='alice');")
+        csrf = token(request(b,'/lock/'))
+        sql(f"UPDATE {name}.doer SET status='disabled' WHERE display_name='bob';")
+        for action in ['mi','lock']:
+            assert 'SIGN IN' in request(b,'/doer/?view=lock',dict(csrf=csrf,action=action,
+                mi_prompt='fictional prompt',title='bad',idea='bad'),400)
+        sql(f"UPDATE {name}.pr95_records SET idea='changed';")
+        for route in ['/ledger/','/discover/']:
+            body = request(a,route)
+            assert 'Integrity check failed' in body and 'changed' not in body
+        print('PR95 packaged journey passed with simulated HTTPS and MI')
     finally:
         server.terminate()
         server.wait()
+        sql(f"DROP DATABASE {name}; DROP USER '{name}'@'localhost';")

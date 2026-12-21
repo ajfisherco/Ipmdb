@@ -1,3 +1,3 @@
 <?php
-$route = 'login';
-require dirname(__DIR__) . '/login/journey.php';
+header('Cache-Control: no-store');
+header('Location: /doer/', true, 303);

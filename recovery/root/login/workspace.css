@@ -1,15 +1,7 @@
-*{box-sizing:border-box}
-body{background:#020617;color:#e5f2ff;font:1rem/1.6 system-ui;margin:auto;padding:4vw;max-width:850px;overflow-wrap:anywhere}
-header,nav{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
-strong,h1{letter-spacing:.06em}
-strong{font-size:1.6rem}
-nav{margin:2rem 0;border-block:1px solid #334155;padding:1rem 0;font-size:.9rem}
-a{color:#60a5fa;text-decoration:none}
-a:hover,[aria-current]{color:white;text-decoration:underline;text-underline-offset:.4em}
-input,textarea,button,article{border:1px solid #475569;border-radius:.7rem;padding:.8rem 1rem;font:inherit}
-input,textarea,article{background:#0f172a;color:inherit;width:100%;display:block;margin:.4rem 0 1.3rem}
-button{background:#60a5fa;color:#020617;font-weight:700;cursor:pointer}
-article{margin-top:2rem}
-pre{white-space:pre-wrap;font:inherit}
-small{color:#cbd5e1}
-[role=alert]{color:#fda4af}
+.journey{display:flex;flex-wrap:wrap;gap:.5rem;padding:1rem 0;margin:1rem 0;border-block:1px solid #667797}
+.journey a{flex:auto;text-align:center;text-decoration:none;font-weight:700;padding:.65rem;color:#f6d48a;background:#112849;border-radius:.45rem}
+.journey [aria-current],.journey a:hover{background:#f6d48a;color:#112849}
+article{background:#10213b;color:#f4f7fc;padding:1.2rem;border-left:3px solid #f6d48a;margin:1rem 0;overflow-wrap:anywhere}
+article a,article h2{color:#f6d48a}
+article pre{white-space:pre-wrap;font:inherit}
+[role=alert]{color:#ffb8ac}
