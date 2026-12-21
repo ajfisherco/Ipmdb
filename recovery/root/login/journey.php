@@ -1,5 +1,9 @@
 <?php
 declare(strict_types=1);
+if (PHP_SAPI !== "cli-server" || !in_array($_SERVER["REMOTE_ADDR"] ?? "", ["127.0.0.1", "::1"], true)) {
+    http_response_code(503);
+    exit("Local test fixture only.");
+}
 ini_set("display_errors", "0");
 if (!isset($route)) {
     http_response_code(404);

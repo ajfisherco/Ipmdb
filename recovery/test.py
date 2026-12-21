@@ -10,7 +10,7 @@ php = os.getenv('PHP', 'php')
 with tempfile.TemporaryDirectory() as tmp:
     private = Path(tmp)
     site = private / 'site'
-    with ZipFile('ipmdb-recovery.zip') as archive:
+    with ZipFile('ipmdb-local-test-only.zip') as archive:
         assert archive.testzip() is None
         archive.extractall(site)
     for path in site.rglob('*.php'):

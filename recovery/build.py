@@ -3,7 +3,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 here = Path(__file__).resolve().parent
 root = here / 'root'
-with ZipFile('ipmdb-recovery.zip', 'w', ZIP_DEFLATED) as archive:
+with ZipFile('ipmdb-local-test-only.zip', 'w', ZIP_DEFLATED) as archive:
     for route in ('login', 'lock', 'discover', 'ledger'):
         name = route + '/index.php'
         archive.write(root / name, name)
