@@ -1,0 +1,7 @@
+.journey{display:flex;flex-wrap:wrap;gap:.5rem;padding:1rem 0;margin:1rem 0;border-block:1px solid #667797}
+.journey a{flex:auto;text-align:center;text-decoration:none;font-weight:700;padding:.65rem;color:#f6d48a;background:#112849;border-radius:.45rem}
+.journey [aria-current],.journey a:hover{background:#f6d48a;color:#112849}
+article{background:#10213b;color:#f4f7fc;padding:1.2rem;border-left:3px solid #f6d48a;margin:1rem 0;overflow-wrap:anywhere}
+article a,article h2{color:#f6d48a}
+article pre{white-space:pre-wrap;font:inherit}
+[role=alert]{color:#ffb8ac}

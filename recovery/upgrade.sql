@@ -1,0 +1,8 @@
+ALTER TABLE pr95_records ADD COLUMN metadata MEDIUMTEXT NULL;
+CREATE TABLE pr95_files (
+ record_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ slot TINYINT UNSIGNED NOT NULL,
+ content MEDIUMBLOB NOT NULL,
+ PRIMARY KEY(record_id,slot),
+ FOREIGN KEY(record_id) REFERENCES pr95_records(id)
+) ENGINE=InnoDB;
