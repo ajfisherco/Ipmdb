@@ -130,3 +130,8 @@ with ZipFile('IPMdb-PR95-staging.zip', 'w', ZIP_DEFLATED) as archive:
                 pages[path] = content
     for name, content in pages.items():
         archive.writestr('overlay/'+name, content)
+    # Plesk can preserve the builder's restrictive umask during extraction.
+    for entry in archive.infolist():
+        if entry.filename.startswith('overlay/'):
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16

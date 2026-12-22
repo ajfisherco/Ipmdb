@@ -82,6 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
     key = secrets.token_hex(32)
     with ZipFile('IPMdb-PR95-staging.zip') as archive:
         assert archive.testzip() is None
+        assert all(i.external_attr >> 16 == 0o100644 for i in archive.infolist() if i.filename.startswith("overlay/"))
         assert set(archive.namelist()) - {"overlay/about/index.html","overlay/dad/record/index.html"} == {"overlay/"+p for p in render()} | {'ROLLBACK.md','records.sql','upgrade.sql','overlay/doer/bench.php','overlay/doer/bench.js','overlay/doer/bench.css','overlay/doer/workspace.php',
             'overlay/doer/workspace.css',*('overlay/'+r+'/index.php' for r in ('login','lock','discover','ledger','doer'))}
         archive.extractall(base)

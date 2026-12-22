@@ -125,4 +125,7 @@ if __name__ == "__main__":
             dest.parent.mkdir(parents=True,exist_ok=True)
             dest.write_text(html)
             archive.writestr(name,html)
+            entry = archive.getinfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
     print(len(files),'pages')
