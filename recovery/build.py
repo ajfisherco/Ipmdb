@@ -55,6 +55,10 @@ replace('    restore($db);', "    if(($_SERVER['REQUEST_METHOD']", """
             $csrf = $_SESSION['csrf'] = bin2hex(random_bytes(32));
         }
     }
+    require __DIR__.'/bench.php';
+    if ($view==='lock' && isset($_GET['node']) && is_string($_GET['node'])) {
+        $_SESSION['bench_node']=preg_match('/^[a-z0-9-]{1,100}$/D',$_GET['node']) ? $_GET['node'] : '';
+    }
     $ready = true;
     if ($u && $view !== '') $key = recordKey();
 """)
@@ -62,7 +66,7 @@ replace("        }elseif($action==='mi')", "            $prompt=trim", """
         } elseif ($action === 'lock' || $action === 'search') {
             if (!$u) reject('Sign in to DOER first.');
             if ($action === 'lock' && $view === 'lock') {
-                $id = lockIdea($db, $u['doer_id'], $key);
+                $id = benchSave($db, $u['doer_id'], $key);
                 header('Location: /doer/?view=discover&id='.$id, true, 303);
                 exit;
             }
@@ -80,11 +84,15 @@ replace("        header('Location: /doer/',true", '}catch(Rejected', """
         }
     }
     if ($u && $view && $view !== 'lock') {
+        if (isset($_GET['download'])) benchDownload($db, $u['doer_id'], $key);
         $search ??= is_string($_GET['id'] ?? null) ? substr($_GET['id'], 0, 32) : '';
         $results = findIdeas($db, $u['doer_id'], $view, $search, $key);
     }
 """)
 replace('if($ready&&isset', '?>\n<!doctype', """
+if ($ready && $view==='lock' && ($u || (!isset($_GET['mode']) && $_SERVER['REQUEST_METHOD']==='GET'))) {
+    benchPage($csrf,$err,(bool)$u);
+}
 $miResult = null;
 if ($ready && $u && $view === '' && isset($_SESSION['mi_result'])) {
     $miResult = $_SESSION['mi_result'];
@@ -98,6 +106,10 @@ controller = controller.replace('<?php if($miResult):?>', '''<?php showWorkspace
 <?php if($miResult):?>''')
 controller = controller.replace('<?php else:?><nav aria-label="Account access">', '<?php endif; else:?><nav aria-label="Account access">')
 controller = controller.replace('href="?mode=', 'href="?view=<?=esc($view??\'\')?>&amp;mode=')
+controller = controller.replace("script-src 'none'", "script-src 'self'")
+controller = controller.replace('>16384)', ">(($view==='lock') ? 23*1024*1024 : 16384))")
+
+controller = controller.replace("$_SESSION=['uid'", "$_SESSION=['bench_node'=>$_SESSION['bench_node']??'', 'uid'")
 with ZipFile('IPMdb-PR95-staging.zip', 'w', ZIP_DEFLATED) as archive:
     for route in ('login', 'lock', 'discover', 'ledger'):
         name = route + '/index.php'
@@ -105,7 +117,16 @@ with ZipFile('IPMdb-PR95-staging.zip', 'w', ZIP_DEFLATED) as archive:
     archive.writestr('overlay/doer/index.php', controller)
     archive.write(root / 'login/journey.php', 'overlay/doer/workspace.php')
     archive.write(root / 'login/workspace.css', 'overlay/doer/workspace.css')
-    for name in ('ROLLBACK.md', 'records.sql'):
+    for asset in ('bench.php','bench.js','bench.css'):
+        archive.write(here / asset, 'overlay/doer/'+asset)
+    archive.writestr('records.sql', (here/'records.sql').read_text()+(here/'upgrade.sql').read_text())
+    for name in ('ROLLBACK.md', 'upgrade.sql'):
         archive.write(here / name, name)
-    for name, content in render().items():
+    pages = render()
+    if len(sys.argv) > 2:
+        from public_pages import generate
+        for path, content in generate(Path(sys.argv[2])).items():
+            if path.split('/')[0] not in ('login','lock','discover','ledger'):
+                pages[path] = content
+    for name, content in pages.items():
         archive.writestr('overlay/'+name, content)

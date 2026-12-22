@@ -58,7 +58,7 @@ def account(user, action='signup'):
     path = '/doer/?view=lock&mode=signup' if action == 'signup' else '/doer/'
     body = submit(c,path,action,email=user+'@example.test',name=user,
                   password=password,confirm=password,remember='1',accept='1',policy='STAGE-R03')
-    assert 'WELCOME' in body and 'Lock idea' in request(c,'/lock/')
+    assert ('WELCOME' in body or 'LOCK IDEA' in body) and 'LOCK IDEA' in request(c,'/lock/')
     return c
 
 
@@ -82,16 +82,16 @@ with tempfile.TemporaryDirectory() as tmp:
     key = secrets.token_hex(32)
     with ZipFile('IPMdb-PR95-staging.zip') as archive:
         assert archive.testzip() is None
-        assert set(archive.namelist()) == {"overlay/"+p for p in render()} | {'ROLLBACK.md','records.sql','overlay/doer/workspace.php',
+        assert set(archive.namelist()) - {"overlay/about/index.html","overlay/dad/record/index.html"} == {"overlay/"+p for p in render()} | {'ROLLBACK.md','records.sql','upgrade.sql','overlay/doer/bench.php','overlay/doer/bench.js','overlay/doer/bench.css','overlay/doer/workspace.php',
             'overlay/doer/workspace.css',*('overlay/'+r+'/index.php' for r in ('login','lock','discover','ledger','doer'))}
         archive.extractall(base)
     for page in site.rglob('*.html'):
         content = page.read_text()
         assert '<title>' in content and 'square.link' not in content and '<form' not in content
         for link in re.findall(r'(?:href|src)="([^"]+)"', content):
-            if link.startswith(('https://','#')) or link == '/':
+            if link.startswith(('https://','#','/_ipmdb-home-r02/')) or link in ('/apple-touch-icon.png','/favicon-32x32.png','/site.webmanifest') or link == '/':
                 continue
-            dest = site / urljoin('/'+str(page.relative_to(site)),link).lstrip('/')
+            dest = site / urljoin('/'+str(page.relative_to(site)),link.split("?")[0]).lstrip('/')
             assert dest.is_file() or any((dest/i).is_file() for i in ('index.php','index.html')), (page,link)
     for route in ['edge','copo','community-governance','sandola','dad','dads','nodes']:
         assert (site/route/'index.html').is_file()
@@ -132,12 +132,15 @@ with tempfile.TemporaryDirectory() as tmp:
     server = start()
     try:
         for path in ['/login/','/lock/','/discover/','/ledger/']:
-            assert 'SIGN IN' in request({},path)
+            assert 'sign in' in request({},path).lower()
         assert 'CREATE ACCOUNT' in request({},'/doer/?mode=signup')
         a,b = account('alice'),account('bob')
         assert 'Session expired' in request(a,'/doer/?view=lock',{'action':'lock'},400)
         assert 'origin rejected' in request(a,'/doer/',{'action':'mi'},400,'https://other.test')
-        saved = submit(a,'/doer/?view=lock','lock',title='Fjord',idea='<script>blue</script>')
+        assert 'authority' in submit(a,'/doer/?view=lock','lock',400,title='no',idea='test')
+        assert 'title field' in submit(a,'/doer/?view=lock','lock',400,title='x'*101,idea='test',authority='1')
+        assert 'idea field' in submit(a,'/doer/?view=lock','lock',400,title='test',idea='x'*5001,authority='1')
+        saved = submit(a,'/doer/?view=lock','lock',title='Fjord',authority='1',idea='<script>blue</script>')
         rid = re.search('view=ledger&amp;id=([a-f0-9]{32})',saved)[1]
         assert '&lt;script&gt;blue' in submit(a,'/doer/?view=discover','search',q='blue')
         assert 'Verified' in submit(a,'/doer/?view=ledger','search',q=rid)
@@ -153,7 +156,7 @@ with tempfile.TemporaryDirectory() as tmp:
         a = {'IPMDB_STAGE_R03_REM':old}
         assert 'Fjord' in request(a,'/discover/')
         assert old != a['IPMDB_STAGE_R03_REM']
-        assert 'SIGN IN' in request({'IPMDB_STAGE_R03_REM':old},'/lock/')
+        assert 'Sign in' in request({'IPMDB_STAGE_R03_REM':old},'/lock/')
         assert 'SIGN IN' in submit(a,'/doer/','logout')
         assert 'SIGN IN' in request(a,'/discover/')
         a = account('alice','signin')

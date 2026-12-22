@@ -1,0 +1,18 @@
+*{box-sizing:border-box}body{margin:0;background:#060e13;color:#f5f8fa;font:15px/1.4 system-ui,sans-serif}
+main,nav,footer{max-width:620px;margin:auto}main{padding:19px 13px 10px}
+header{border-bottom:1px solid #31424d;padding:13px}
+nav,.brand,.check{display:flex;align-items:center;gap:6px}
+nav a,summary,button,label,h1,small{text-transform:uppercase;font-weight:900}
+nav a{font-size:11px;text-decoration:none;color:inherit;padding:6px;border:1px solid #51636f;border-radius:8px}
+a{color:#c9e9fb}.brand{margin-right:auto;font-size:14px;border:0;padding:0;line-height:1.15}.brand img{width:50px;height:50px}
+h1{font-size:25px;margin:0 0 6px}small{display:block;letter-spacing:1px;color:#afc3ce;font-size:11px}
+form,details{border:1px solid #384d57;background:#0d1a21;border-radius:12px;padding:13px;margin:13px 0}
+fieldset{border:0;min-width:0;padding:0;margin:0}input:not([type=checkbox]),textarea,button{display:block;width:100%;padding:10px;border:1px solid #58717b;background:#060e13;border-radius:8px;color:white;margin:5px 0;font:500 16px/1.35 system-ui;resize:vertical}
+::placeholder{color:#a9afb3}output,p,footer{font-size:13px;color:#c0d0d9}output{display:block;text-align:right;margin:7px 0}
+input::file-selector-button{background:#1a3947;padding:9px;color:white;border:1px solid #6590a4;border-radius:6px}
+summary{cursor:pointer}.check{text-transform:none;gap:10px;font-weight:750}input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#307654}
+button{font-weight:900;background:#163d30;border-color:#78b799;margin:12px 0;cursor:pointer}
+button:disabled{opacity:.6}form p:last-child{margin-bottom:0}main nav{justify-content:center}
+footer{border-top:1px solid #31424d;padding:15px;text-align:center}footer details{display:inline-block;font-size:11px;border:0;background:none;margin:0;padding:5px}
+.notice,[role=alert]{padding:12px;background:#173243;border-radius:9px;font-size:15px}.notice a{font-weight:800}[role=alert]{color:#ffcdc0}
+:root{color-scheme:dark}.brand img{filter:sepia(.6) brightness(1.22)}input[type=file]{font-size:13px!important}

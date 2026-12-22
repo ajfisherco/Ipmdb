@@ -15,6 +15,10 @@ function recordKey(): string {
 
 function seal(array $row, string $key): string {
     $payload = ['PR95-v1', $row['owner'], $row['id'], $row['created'], $row['title'], $row['idea']];
+    if (isset($row['metadata'])) {
+        $payload[0]='PR95-v2';
+        $payload[]=$row['metadata'];
+    }
     return hash_hmac('sha256', json_encode($payload, JSON_THROW_ON_ERROR), $key);
 }
 
@@ -25,17 +29,6 @@ function field(string $name, int $max, bool $required = true): string {
         reject('Check the required fields and text length.');
     }
     return trim($value);
-}
-
-function lockIdea(PDO $db, string $owner, string $key): string {
-    $row = ['owner'=>$owner, 'id'=>bin2hex(random_bytes(16)), 'created'=>gmdate('Y-m-d H:i:s'),
-            'title'=>field('title', 500), 'idea'=>field('idea', 12000)];
-    $row['mac'] = seal($row, $key);
-    $insert = q($db, "INSERT INTO pr95_records(owner,id,created,title,idea,mac)
-        SELECT ?,?,?,?,?,? FROM doer WHERE doer_id=? AND status='active'",
-        [...array_values($row), $owner]);
-    if ($insert->rowCount() !== 1) reject('Sign in to DOER first.');
-    return $row['id'];
 }
 
 function findIdeas(PDO $db, string $owner, string $view, string $query, string $key): array {
@@ -53,7 +46,7 @@ function findIdeas(PDO $db, string $owner, string $view, string $query, string $
     $rows = q($db, $sql.' ORDER BY created DESC,id DESC LIMIT 51', $args);
     $results = [];
     while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
-        $results[] = hash_equals($row['mac'], seal($row, $key)) ? $row : null;
+        $results[] = benchValid($db,$row,$key) ? $row : null;
     }
     return $results;
 }
@@ -69,14 +62,7 @@ function showWorkspace(string $view, string $csrf, ?array $results, string $sear
 <?php if (!$view) return; ?>
 <form method="post">
 <input type="hidden" name="csrf" value="<?= esc($csrf) ?>">
-<?php if ($view==='lock'): ?>
-<p>Private, read-only records. Use fictional test data only.</p>
-<input type="hidden" name="action" value="lock">
-<label>Title<input name="title" maxlength="125" required value="<?= esc(is_string($_POST['title']??null)?$_POST['title']:'') ?>"></label>
-<label>Idea<textarea name="idea" rows="8" maxlength="3000" required><?= esc(is_string($_POST['idea']??null)?$_POST['idea']:'') ?></textarea></label>
-<button>Lock idea</button></form>
-<?php return; endif;
-$ledger = $view==='ledger'; ?>
+<?php $ledger = $view==='ledger'; ?>
 <input type="hidden" name="action" value="search">
 <label><?= $ledger?'Record ID':'Title, idea or ID' ?><input name="q" maxlength="125" value="<?= esc($search) ?>"></label>
 <button><?= $ledger?'Verify':'Search' ?></button></form>
@@ -92,6 +78,7 @@ foreach (array_slice($results,0,50) as $row):
 <?php if ($ledger): ?><p>Verified · Stored content matches its seal.</p>
 <a href="/doer/?view=discover&amp;id=<?= $row['id'] ?>">View idea</a>
 <?php else: ?><pre><?= esc($row['idea']) ?></pre>
+<?php benchReceipt($row); ?>
 <a href="/doer/?view=ledger&amp;id=<?= $row['id'] ?>">Verify in LEDGER →</a><?php endif ?></article>
 <?php endforeach;
 }

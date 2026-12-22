@@ -95,4 +95,9 @@ def render():
     ledger = (repo/'dad/ledger.html').read_text()
     pages['dad/ledger.html'] = re.sub('<a [^>]*href="mailto:[^"]*"[^>]*>.*?</a>', '', ledger, flags=re.S).replace('</body>',nav+'</body>')
     pages['dad/assets/ajfco-link-mark.svg'] = (repo/'dad/assets/ajfco-link-mark.svg').read_text()
+    for name, html in list(pages.items()):
+        if name.endswith('.html'):
+            slug = name.split('/')[-2]
+            if name.startswith('dad/society'): slug = 'dads'
+            pages[name] = html.replace('href="/lock/"', f'href="/lock/?node={slug}"')
     return pages
